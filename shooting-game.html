@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>GD Shooter</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#050510;overflow:hidden;touch-action:none;font-family:Arial,sans-serif;}
+canvas{display:block;}
+#ui{position:fixed;top:0;left:0;right:0;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:18px;background:rgba(0,0,0,0.6);z-index:5;pointer-events:none;}
+#ui button{pointer-events:all;}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;justify-content:center;align-items:center;gap:16px;z-index:10;}
+.screen.active{display:flex;}
+.btn{padding:14px 40px;font-size:20px;font-weight:bold;background:linear-gradient(135deg,#FFD700,#FF8C00);color:#000;border:none;border-radius:12px;cursor:pointer;min-width:220px;-webkit-tap-highlight-color:transparent;}
+.btn-sm{padding:10px 24px;font-size:16px;font-weight:bold;background:linear-gradient(135deg,#FFD700,#FF8C00);color:#000;border:none;border-radius:10px;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.btn-red{background:linear-gradient(135deg,#ff4444,#aa0000);color:#fff;}
+h1{color:#FFD700;font-size:40px;text-shadow:0 0 20px #FFD700;}
+h2{color:#FFD700;font-size:26px;}
+/* SHOP */
+#shopScreen{background:rgba(0,0,10,0.97);overflow-y:auto;justify-content:flex-start;padding:20px 0 40px;}
+.shop-header{position:sticky;top:0;background:rgba(0,0,10,0.98);width:100%;text-align:center;padding:14px;z-index:2;border-bottom:1px solid #333;}
+.weapons-grid{display:flex;flex-direction:column;gap:12px;padding:16px;width:100%;max-width:500px;}
+.weapon-card{background:rgba(255,255,255,0.05);border:2px solid #333;border-radius:14px;padding:14px;color:#fff;}
+.weapon-card.owned{border-color:#FFD700;}
+.weapon-card.equipped{border-color:#00FFAA;background:rgba(0,255,170,0.08);}
+.wname{font-size:18px;font-weight:bold;color:#FFD700;}
+.wdesc{font-size:13px;color:#aaa;margin:4px 0 8px;}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+.stat{font-size:12px;padding:3px 8px;border-radius:6px;}
+.stat.pos{background:rgba(0,255,100,0.2);color:#00FF88;}
+.stat.neg{background:rgba(255,50,50,0.2);color:#FF6666;}
+.upgrade-bar{display:flex;gap:4px;margin:8px 0;}
+.ubar-seg{height:8px;flex:1;border-radius:4px;background:#333;}
+.ubar-seg.filled{background:linear-gradient(90deg,#FFD700,#FF8C00);}
+.wbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+/* PAUSE */
+#pauseScreen{background:rgba(0,0,0,0.88);}
+</style>
+</head>
+<body>
+
+<!-- GAME UI -->
+<div id="ui" style="display:none;">
+  <span id="scoreUI">⭐ 0</span>
+  <span id="livesUI">❤️❤️❤️</span>
+  <span id="levelUI">LVL 1</span>
+  <span id="goldUI" style="color:#FFD700;">🪙 0</span>
+  <button onclick="togglePause()" id="pauseBtn" style="background:rgba(255,255,255,0.15);border:2px solid #fff;color:#fff;font-size:16px;padding:4px 12px;border-radius:8px;cursor:pointer;">⏸</button>
+</div>
+<canvas id="c" style="display:none;"></canvas>
+
+<!-- MAIN MENU -->
+<div id="menuScreen" class="screen active" style="background:radial-gradient(ellipse at center,#0a0a2a,#000);">
+  <div style="font-size:60px;">💥</div>
+  <h1>GD SHOOTER</h1>
+  <p style="color:#aaa;font-size:15px;text-align:center;padding:0 30px;">اضغط على الوجوه قبل أن يصلوا للمركز!</p>
+  <button class="btn" onclick="startGame()">▶ العب</button>
+  <button class="btn" style="background:linear-gradient(135deg,#4488FF,#0044CC);" onclick="openShop()">🛒 المتجر</button>
+</div>
+
+<!-- PAUSE SCREEN -->
+<div id="pauseScreen" class="screen">
+  <h1>⏸ PAUSE</h1>
+  <button class="btn" onclick="togglePause()">▶ استمر</button>
+  <button class="btn" style="background:linear-gradient(135deg,#4488FF,#0044CC);" onclick="pauseToShop()">🛒 المتجر</button>
+  <button class="btn btn-red" onclick="goMainMenu()">🏠 القائمة الرئيسية</button>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div id="gameoverScreen" class="screen" style="background:rgba(0,0,0,0.95);">
+  <div style="font-size:60px;">💀</div>
+  <h1 style="color:#FF4444;">انتهت اللعبة!</h1>
+  <p id="goScore" style="font-size:28px;color:#FFD700;"></p>
+  <p id="goLevel" style="color:#aaa;font-size:18px;"></p>
+  <button class="btn" onclick="startGame()">🔄 العب مجدداً</button>
+  <button class="btn" style="background:linear-gradient(135deg,#4488FF,#0044CC);" onclick="goShopFromOver()">🛒 المتجر</button>
+  <button class="btn btn-red" onclick="goMainMenu()">🏠 القائمة الرئيسية</button>
+</div>
+
+<!-- SHOP SCREEN -->
+<div id="shopScreen" class="screen" style="background:rgba(0,0,10,0.97);">
+  <div class="shop-header">
+    <h2>🛒 المتجر</h2>
+    <p id="shopGold" style="color:#FFD700;font-size:18px;">🪙 0</p>
+    <button class="btn-sm" id="shopBackBtn" onclick="shopBack()">← رجوع</button>
+  </div>
+  <div class="weapons-grid" id="weaponsGrid"></div>
+</div>
+
+<script>
+// ===================== WEAPONS =====================
+const WEAPONS = [
+  {
+    id:'pistol', name:'🔫 Pistol', desc:'السلاح الافتراضي، متوازن في كل شيء.',
+    damage:1, range:60, fireRate:1, ammo:10, reloadTime:1500,
+    stats:[{t:'ضرر متوسط',p:true},{t:'مدى متوسط',p:true}],
+    owned:true, equipped:true, upgrade:0,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +20%','مدى +15%','رصاص +3','إعادة تحميل أسرع','ضرر x2']
+  },
+  {
+    id:'shotgun', name:'💥 Shotgun', desc:'ضرر عالي جداً لكن مدى قصير.',
+    damage:3, range:35, fireRate:0.6, ammo:6, reloadTime:2200,
+    stats:[{t:'ضرر عالي',p:true},{t:'مدى قصير',p:false},{t:'رصاص قليل',p:false}],
+    owned:false, equipped:false, upgrade:0, price:2000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +30%','رصاص +2','مدى +10%','إعادة تحميل أسرع','ضرر x2.5']
+  },
+  {
+    id:'scar', name:'🎯 SCAR', desc:'مدى بعيد جداً وضرر قوي.',
+    damage:2, range:90, fireRate:0.8, ammo:8, reloadTime:1800,
+    stats:[{t:'مدى بعيد',p:true},{t:'ضرر عالي',p:true},{t:'رصاص أقل',p:false}],
+    owned:false, equipped:false, upgrade:0, price:3000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['مدى +25%','ضرر +20%','رصاص +2','اطلاق أسرع','ضرر x2']
+  },
+  {
+    id:'uzi', name:'🔥 Uzi', desc:'سرعة اطلاق عالية جداً لكن ضرر منخفض.',
+    damage:0.5, range:45, fireRate:2.5, ammo:20, reloadTime:1200,
+    stats:[{t:'اطلاق سريع',p:true},{t:'رصاص كثير',p:true},{t:'ضرر منخفض',p:false}],
+    owned:false, equipped:false, upgrade:0, price:4000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +25%','رصاص +5','سرعة +20%','مدى +10%','ضرر x2']
+  },
+  {
+    id:'sniper', name:'🎖️ Sniper', desc:'ضرر هائل لكن رصاص قليل جداً.',
+    damage:5, range:100, fireRate:0.3, ammo:3, reloadTime:3000,
+    stats:[{t:'ضرر هائل',p:true},{t:'مدى أقصى',p:true},{t:'رصاص قليل جداً',p:false},{t:'اطلاق بطيء',p:false}],
+    owned:false, equipped:false, upgrade:0, price:6000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +40%','رصاص +1','اطلاق أسرع','إعادة تحميل أسرع','ضرر x3']
+  },
+  {
+    id:'laser', name:'⚡ Laser', desc:'دقيق جداً، لا يحتاج إعادة تحميل!',
+    damage:1.5, range:80, fireRate:1.2, ammo:999, reloadTime:0,
+    stats:[{t:'لا إعادة تحميل',p:true},{t:'دقيق',p:true},{t:'ضرر متوسط',p:false}],
+    owned:false, equipped:false, upgrade:0, price:8000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +20%','نطاق +20%','ضرر +30%','نطاق +30%','ضرر x2']
+  },
+  {
+    id:'rocket', name:'🚀 Rocket', desc:'انفجار يضرب كل الأعداء القريبين!',
+    damage:4, range:55, fireRate:0.4, ammo:4, reloadTime:2500,
+    stats:[{t:'ضرر انفجاري',p:true},{t:'يصيب عدة أعداء',p:true},{t:'بطيء',p:false},{t:'رصاص قليل',p:false}],
+    owned:false, equipped:false, upgrade:0, price:10000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +30%','رصاص +1','نطاق انفجار +20%','اطلاق أسرع','ضرر x2']
+  },
+  {
+    id:'plasma', name:'🌀 Plasma', desc:'يخترق الأعداء ويصيب ما وراءهم.',
+    damage:2, range:75, fireRate:0.9, ammo:7, reloadTime:2000,
+    stats:[{t:'اختراق',p:true},{t:'مدى جيد',p:true},{t:'تحميل بطيء',p:false}],
+    owned:false, equipped:false, upgrade:0, price:12000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +25%','رصاص +2','اختراق +1','مدى +15%','ضرر x2']
+  },
+  {
+    id:'thunder', name:'⛈️ Thunder', desc:'صاعقة تصيب العدو الأقرب تلقائياً!',
+    damage:3, range:65, fireRate:0.7, ammo:5, reloadTime:2800,
+    stats:[{t:'تتبع تلقائي',p:true},{t:'ضرر عالي',p:true},{t:'رصاص قليل',p:false},{t:'بطيء',p:false}],
+    owned:false, equipped:false, upgrade:0, price:15000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +30%','رصاص +1','سرعة +15%','مدى +20%','ضرر x2']
+  },
+  {
+    id:'minigun', name:'🌪️ Minigun', desc:'كثافة نيران هائلة! لكن ثقيل.',
+    damage:0.8, range:40, fireRate:4, ammo:50, reloadTime:4000,
+    stats:[{t:'رصاص هائل',p:true},{t:'اطلاق سريع جداً',p:true},{t:'مدى قصير',p:false},{t:'تحميل طويل',p:false}],
+    owned:false, equipped:false, upgrade:0, price:20000,
+    upgradeCosts:[1000,5000,10000,25000,50000],
+    upgradeBonus:['ضرر +20%','مدى +10%','رصاص +10','تحميل أسرع','ضرر x2']
+  },
+];
+
+// ===================== GAME STATE =====================
+let gold = 0;
+let score=0, lives=3, level=1, running=false, paused=false;
+let enemies=[], particles=[], flashes=[];
+let spawnTimer=null, animFrame=null;
+let fromPause=false, fromGameover=false;
+
+// Current weapon stats (with upgrades applied)
+let curAmmo=0, maxAmmo=0, reloading=false, reloadTimer=null;
+let curWeapon=null;
+
+function getEquipped(){
+  return WEAPONS.find(w=>w.equipped) || WEAPONS[0];
+}
+
+function getWeaponStats(w){
+  let dmg=w.damage, range=w.range, ammo=w.ammo, reload=w.reloadTime;
+  const u=w.upgrade;
+  // Apply upgrades
+  if(u>=1){dmg*=1+(w.id==='shotgun'?0.3:w.id==='sniper'?0.4:0.2);}
+  if(u>=2){
+    if(w.id==='shotgun'||w.id==='uzi'||w.id==='rocket'||w.id==='plasma'||w.id==='thunder'||w.id==='minigun') ammo+=2;
+    else range*=1.15;
+  }
+  if(u>=3){
+    if(w.id==='scar'||w.id==='uzi') dmg*=1.2;
+    else range*=1.1;
+  }
+  if(u>=4){reload=Math.max(500,reload*0.7);}
+  if(u>=5){dmg*=2;}
+  return {dmg,range,ammo:Math.round(ammo),reload};
+}
+
+// ===================== FACES =====================
+const FACES=[
+  {size:32,color:'#44DD44',bg:'#1a6b1a',eyeCol:'#000',mouth:'smile',horns:false},
+  {size:36,color:'#4499FF',bg:'#1a3a99',eyeCol:'#000',mouth:'flat',horns:false},
+  {size:40,color:'#FF8800',bg:'#7a3a00',eyeCol:'#000',mouth:'angry',horns:false},
+  {size:46,color:'#FF3333',bg:'#7a0000',eyeCol:'#fff',mouth:'evil',horns:true},
+  {size:52,color:'#CC44FF',bg:'#5a0099',eyeCol:'#fff',mouth:'crazy',horns:true},
+  {size:60,color:'#FF2200',bg:'#440000',eyeCol:'#FFD700',mouth:'demon',horns:true},
+];
+
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+
+function rand(a,b){return Math.random()*(b-a)+a;}
+
+function drawFace(e){
+  const s=e.size,t=e.ft;
+  ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.rot);
+  ctx.shadowColor=t.color;ctx.shadowBlur=20;
+  ctx.beginPath();ctx.arc(0,0,s,0,Math.PI*2);ctx.fillStyle=t.bg;ctx.fill();
+  ctx.strokeStyle=t.color;ctx.lineWidth=3;ctx.stroke();ctx.shadowBlur=0;
+  if(t.horns){
+    ctx.fillStyle=t.color;
+    [-1,1].forEach(sd=>{
+      ctx.beginPath();ctx.moveTo(sd*s*0.35,-s*0.82);ctx.lineTo(sd*s*0.58,-s*1.25);ctx.lineTo(sd*s*0.7,-s*0.72);
+      ctx.closePath();ctx.fill();
+    });
+  }
+  const ex=s*0.3,ey=-s*0.1,er=s*0.19;
+  [-1,1].forEach(sd=>{
+    ctx.beginPath();ctx.arc(sd*ex,ey,er,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
+    ctx.beginPath();ctx.arc(sd*ex,ey+er*0.25,er*0.5,0,Math.PI*2);
+    ctx.fillStyle=t.eyeCol==='#fff'?'#FFD700':'#111';ctx.fill();
+    if(t.mouth==='angry'||t.mouth==='evil'||t.mouth==='demon'){
+      ctx.beginPath();ctx.moveTo(sd*(ex-er*1.1),ey-er*1.2);ctx.lineTo(sd*(ex+er*1.1),ey-er*(sd===1?0.6:1.8));
+      ctx.strokeStyle=t.color;ctx.lineWidth=3;ctx.stroke();
+    }
+  });
+  const my=s*0.38;ctx.strokeStyle=t.color;ctx.lineWidth=3;
+  if(t.mouth==='smile'){ctx.beginPath();ctx.arc(0,my-s*0.08,s*0.36,0.15,Math.PI-0.15);ctx.stroke();}
+  else if(t.mouth==='flat'){ctx.beginPath();ctx.moveTo(-s*0.32,my);ctx.lineTo(s*0.32,my);ctx.stroke();}
+  else if(t.mouth==='angry'){ctx.beginPath();ctx.arc(0,my+s*0.1,s*0.36,Math.PI+0.15,-0.15);ctx.stroke();}
+  else if(t.mouth==='evil'){ctx.beginPath();ctx.moveTo(-s*0.38,my);for(let i=0;i<=6;i++)ctx.lineTo(-s*0.38+i*(s*0.76/6),my+(i%2===0?0:s*0.16));ctx.stroke();}
+  else if(t.mouth==='crazy'){ctx.beginPath();ctx.arc(0,my,s*0.28,0,Math.PI*2);ctx.fillStyle='#000';ctx.fill();ctx.stroke();}
+  else if(t.mouth==='demon'){ctx.beginPath();ctx.moveTo(-s*0.42,my);ctx.lineTo(-s*0.22,my+s*0.22);ctx.lineTo(0,my);ctx.lineTo(s*0.22,my+s*0.22);ctx.lineTo(s*0.42,my);ctx.fillStyle='#000';ctx.fill();ctx.stroke();}
+  ctx.restore();
+}
+
+function spawnEnemy(){
+  const edge=Math.floor(rand(0,4));
+  let x,y;
+  if(edge===0){x=rand(0,W);y=-80;}else if(edge===1){x=W+80;y=rand(0,H);}
+  else if(edge===2){x=rand(0,W);y=H+80;}else{x=-80;y=rand(0,H);}
+  const fi=Math.min(Math.floor(rand(0,Math.min(level+1,FACES.length))),FACES.length-1);
+  const ft=FACES[fi];
+  enemies.push({x,y,size:ft.size,hp:fi>=3?2:1,maxHp:fi>=3?2:1,speed:rand(1,1.8)+level*0.2,color:ft.color,ft,rot:0});
+}
+
+function explode(x,y,color,n=10){
+  for(let i=0;i<n;i++){
+    const a=rand(0,Math.PI*2),sp=rand(2,6);
+    particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,color,life:1,size:rand(3,7)});
+  }
+}
+
+function shoot(tx,ty){
+  if(!running||paused||reloading)return;
+  if(curAmmo<=0){startReload();return;}
+  const w=getEquipped();
+  const ws=getWeaponStats(w);
+  flashes.push({x:tx,y:ty,life:1});
+  curAmmo--;
+  updateHUD();
+
+  if(w.id==='rocket'){
+    // AOE
+    for(let i=enemies.length-1;i>=0;i--){
+      const e=enemies[i];
+      if(Math.hypot(e.x-tx,e.y-ty)<(ws.range+20)){
+        e.hp-=ws.dmg;
+        explode(e.x,e.y,e.color,6);
+        if(e.hp<=0){awardKill(e,i);}
+      }
+    }
+    explode(tx,ty,'#FF8800',20);
+  } else if(w.id==='thunder'){
+    // Auto-target nearest
+    let nearest=null,nearDist=9999;
+    enemies.forEach(e=>{const d=Math.hypot(e.x-tx,e.y-ty);if(d<nearDist){nearDist=d;nearest=e;}});
+    if(nearest){
+      nearest.hp-=ws.dmg;
+      explode(nearest.x,nearest.y,nearest.color,8);
+      flashes.push({x:nearest.x,y:nearest.y,life:1});
+      const idx=enemies.indexOf(nearest);
+      if(nearest.hp<=0&&idx>=0)awardKill(nearest,idx);
+    }
+  } else {
+    for(let i=enemies.length-1;i>=0;i--){
+      const e=enemies[i];
+      if(Math.hypot(e.x-tx,e.y-ty)<e.size+(ws.range*0.4)){
+        e.hp-=ws.dmg;
+        explode(e.x,e.y,e.color,6);
+        if(e.hp<=0){awardKill(e,i);}
+        if(w.id!=='plasma')break; // plasma pierces
+      }
+    }
+  }
+
+  if(curAmmo<=0&&ws.reload>0)startReload();
+}
+
+function awardKill(e,idx){
+  explode(e.x,e.y,e.color,18);
+  const pts=10*(FACES.indexOf(e.ft)+1)*level;
+  score+=pts;
+  gold+=100;
+  enemies.splice(idx,1);
+  if(score>=level*300){
+    level++;
+    clearInterval(spawnTimer);
+    spawnTimer=setInterval(spawnEnemy,Math.max(300,1100-level*80));
+  }
+  updateHUD();
+}
+
+let reloadBar=0;
+function startReload(){
+  const w=getEquipped();
+  const ws=getWeaponStats(w);
+  if(ws.reload===0){curAmmo=ws.ammo;updateHUD();return;}
+  reloading=true;reloadBar=0;
+  reloadTimer=setInterval(()=>{
+    reloadBar+=50;
+    if(reloadBar>=ws.reload){
+      clearInterval(reloadTimer);
+      reloading=false;reloadBar=0;
+      curAmmo=ws.ammo;
+      updateHUD();
+    }
+  },50);
+}
+
+let W=window.innerWidth,H=window.innerHeight;
+
+function updateHUD(){
+  document.getElementById('scoreUI').textContent='⭐ '+score;
+  document.getElementById('levelUI').textContent='LVL '+level;
+  document.getElementById('goldUI').textContent='🪙 '+gold;
+  let h='';for(let i=0;i<3;i++)h+=i<lives?'❤️':'🖤';
+  document.getElementById('livesUI').textContent=h;
+}
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  if(id)document.getElementById(id).classList.add('active');
+}
+
+function startGame(){
+  const w=getEquipped();
+  const ws=getWeaponStats(w);
+  curWeapon=w;curAmmo=ws.ammo;maxAmmo=ws.ammo;
+  reloading=false;clearInterval(reloadTimer);reloadBar=0;
+  score=0;lives=3;level=1;
+  enemies=[];particles=[];flashes=[];
+  running=true;paused=false;
+  canvas.width=W=window.innerWidth;
+  canvas.height=H=window.innerHeight;
+  canvas.style.display='block';
+  document.getElementById('ui').style.display='flex';
+  showScreen(null);
+  updateHUD();
+  clearInterval(spawnTimer);
+  spawnTimer=setInterval(spawnEnemy,1100);
+  cancelAnimationFrame(animFrame);
+  loop();
+}
+
+function endGame(){
+  running=false;paused=false;
+  clearInterval(spawnTimer);clearInterval(reloadTimer);
+  cancelAnimationFrame(animFrame);
+  document.getElementById('goScore').textContent='⭐ '+score+' نقطة   🪙 '+gold+' ذهب';
+  document.getElementById('goLevel').textContent='المستوى: '+level;
+  canvas.style.display='none';
+  document.getElementById('ui').style.display='none';
+  showScreen('gameoverScreen');
+}
+
+function togglePause(){
+  if(!running)return;
+  paused=!paused;
+  const pb=document.getElementById('pauseBtn');
+  if(paused){
+    clearInterval(spawnTimer);clearInterval(reloadTimer);
+    cancelAnimationFrame(animFrame);
+    showScreen('pauseScreen');
+    pb.textContent='▶';
+  } else {
+    showScreen(null);
+    pb.textContent='⏸';
+    const w=getEquipped();const ws=getWeaponStats(w);
+    spawnTimer=setInterval(spawnEnemy,Math.max(300,1100-level*80));
+    if(reloading)startReload();
+    loop();
+  }
+}
+
+function pauseToShop(){
+  fromPause=true;
+  openShop();
+}
+
+function goShopFromOver(){
+  fromGameover=true;
+  openShop();
+}
+
+function goMainMenu(){
+  running=false;paused=false;
+  clearInterval(spawnTimer);clearInterval(reloadTimer);
+  cancelAnimationFrame(animFrame);
+  canvas.style.display='none';
+  document.getElementById('ui').style.display='none';
+  showScreen('menuScreen');
+}
+
+// ===================== SHOP =====================
+function openShop(){
+  document.getElementById('shopGold').textContent='🪙 '+gold;
+  renderShop();
+  showScreen('shopScreen');
+}
+
+function shopBack(){
+  if(fromPause){
+    fromPause=false;
+    showScreen('pauseScreen');
+  } else if(fromGameover){
+    fromGameover=false;
+    showScreen('gameoverScreen');
+  } else {
+    showScreen('menuScreen');
+  }
+}
+
+function renderShop(){
+  const grid=document.getElementById('weaponsGrid');
+  grid.innerHTML='';
+  document.getElementById('shopGold').textContent='🪙 '+gold;
+  WEAPONS.forEach(w=>{
+    const ws=getWeaponStats(w);
+    const isEquipped=w.equipped;
+    const isOwned=w.owned;
+    const nextCost=w.upgrade<5?w.upgradeCosts[w.upgrade]:null;
+    const maxed=w.upgrade>=5;
+
+    let cardClass='weapon-card';
+    if(isEquipped)cardClass+=' equipped';
+    else if(isOwned)cardClass+=' owned';
+
+    const statsHtml=w.stats.map(s=>`<span class="stat ${s.p?'pos':'neg'}">${s.t}</span>`).join('');
+    const barHtml=Array.from({length:5},(_,i)=>`<div class="ubar-seg ${i<w.upgrade?'filled':''}"></div>`).join('');
+
+    let btns='';
+    if(!isOwned){
+      btns+=`<button class="btn-sm" onclick="buyWeapon('${w.id}')">شري 🪙${w.price.toLocaleString()}</button>`;
+    } else {
+      if(!isEquipped)btns+=`<button class="btn-sm" onclick="equipWeapon('${w.id}')">تجهيز ✅</button>`;
+      else btns+=`<span style="color:#00FFAA;font-size:14px;font-weight:bold;">✅ مجهز</span>`;
+      if(!maxed)btns+=`<button class="btn-sm" onclick="upgradeWeapon('${w.id}')" style="background:linear-gradient(135deg,#00FFAA,#00AA77);color:#000;">⬆️ طور 🪙${nextCost.toLocaleString()}</button>`;
+      else btns+=`<span style="color:#FFD700;font-size:13px;font-weight:bold;">⭐ MAX REACHED</span>`;
+    }
+
+    grid.innerHTML+=`
+      <div class="${cardClass}">
+        <div class="wname">${w.name} ${isEquipped?'<span style="color:#00FFAA;font-size:13px;">← مجهز</span>':''}</div>
+        <div class="wdesc">${w.desc}</div>
+        <div class="stats">${statsHtml}</div>
+        <div style="font-size:12px;color:#aaa;margin-bottom:4px;">
+          ضرر: ${ws.dmg.toFixed(1)} | مدى: ${ws.range} | رصاص: ${ws.ammo}
+        </div>
+        <div style="font-size:12px;color:#888;margin-bottom:6px;">مستوى التطوير: ${w.upgrade}/5</div>
+        <div class="upgrade-bar">${barHtml}</div>
+        ${!maxed&&isOwned?`<div style="font-size:12px;color:#FFD700;margin-bottom:6px;">التطوير التالي: ${w.upgradeBonus[w.upgrade]}</div>`:''}
+        <div class="wbtns">${btns}</div>
+      </div>`;
+  });
+}
+
+function buyWeapon(id){
+  const w=WEAPONS.find(x=>x.id===id);
+  if(!w||w.owned)return;
+  if(gold<w.price){alert('ما كافيش ذهب! 🪙');return;}
+  gold-=w.price;
+  w.owned=true;
+  renderShop();
+}
+
+function equipWeapon(id){
+  WEAPONS.forEach(w=>w.equipped=false);
+  const w=WEAPONS.find(x=>x.id===id);
+  if(w){w.equipped=true;}
+  renderShop();
+}
+
+function upgradeWeapon(id){
+  const w=WEAPONS.find(x=>x.id===id);
+  if(!w||!w.owned||w.upgrade>=5)return;
+  const cost=w.upgradeCosts[w.upgrade];
+  if(gold<cost){alert('ما كافيش ذهب! 🪙');return;}
+  gold-=cost;
+  w.upgrade++;
+  renderShop();
+}
+
+// ===================== GAME LOOP =====================
+function loop(){
+  if(!running||paused)return;
+  ctx.fillStyle='#050510';ctx.fillRect(0,0,W,H);
+
+  ctx.strokeStyle='rgba(0,150,255,0.05)';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+  const cx=W/2,cy=H/2;
+  ctx.lineWidth=2;
+  [40,80,120].forEach(r=>{
+    ctx.strokeStyle=`rgba(255,255,255,${r===40?0.3:0.1})`;
+    ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();
+  });
+  ctx.strokeStyle='rgba(255,255,255,0.2)';
+  ctx.beginPath();ctx.moveTo(cx-130,cy);ctx.lineTo(cx+130,cy);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx,cy-130);ctx.lineTo(cx,cy+130);ctx.stroke();
+
+  // Ammo bar
+  const w=getEquipped();const ws=getWeaponStats(w);
+  const barW=160,barH=10,bx=cx-barW/2,by=H-30;
+  ctx.fillStyle='#222';ctx.fillRect(bx,by,barW,barH);
+  if(reloading){
+    const prog=Math.min(reloadBar/ws.reload,1);
+    ctx.fillStyle='#FF8800';ctx.fillRect(bx,by,barW*prog,barH);
+    ctx.fillStyle='#fff';ctx.font='12px Arial';ctx.textAlign='center';
+    ctx.fillText('RELOADING...',cx,by-4);
+  } else {
+    ctx.fillStyle='#4488FF';ctx.fillRect(bx,by,barW*(curAmmo/Math.max(ws.ammo,1)),barH);
+    ctx.fillStyle='#fff';ctx.font='12px Arial';ctx.textAlign='center';
+    ctx.fillText(w.name+' '+curAmmo+'/'+ws.ammo,cx,by-4);
+  }
+
+  flashes=flashes.filter(f=>f.life>0);
+  flashes.forEach(f=>{
+    ctx.beginPath();ctx.arc(f.x,f.y,28*f.life,0,Math.PI*2);
+    ctx.fillStyle=`rgba(255,220,50,${f.life*0.5})`;ctx.fill();f.life-=0.15;
+  });
+
+  particles=particles.filter(p=>p.life>0);
+  particles.forEach(p=>{
+    p.x+=p.vx;p.y+=p.vy;p.vx*=0.9;p.vy*=0.9;p.life-=0.035;
+    ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0.1,p.size*p.life),0,Math.PI*2);
+    ctx.globalAlpha=p.life;ctx.fillStyle=p.color;ctx.fill();ctx.globalAlpha=1;
+  });
+
+  for(let i=enemies.length-1;i>=0;i--){
+    const e=enemies[i];
+    const ang=Math.atan2(cy-e.y,cx-e.x);
+    e.x+=Math.cos(ang)*e.speed;e.y+=Math.sin(ang)*e.speed;e.rot+=0.03;
+    drawFace(e);
+    if(e.maxHp>1){
+      const bw=e.size*2;
+      ctx.fillStyle='#333';ctx.fillRect(e.x-bw/2,e.y-e.size-14,bw,6);
+      ctx.fillStyle=e.color;ctx.fillRect(e.x-bw/2,e.y-e.size-14,bw*(e.hp/e.maxHp),6);
+    }
+    if(Math.hypot(e.x-cx,e.y-cy)<38){
+      lives--;explode(cx,cy,'#FF4444',20);
+      enemies.splice(i,1);updateHUD();
+      if(lives<=0){endGame();return;}
+    }
+  }
+  animFrame=requestAnimationFrame(loop);
+}
+
+canvas.addEventListener('touchstart',e=>{e.preventDefault();Array.from(e.changedTouches).forEach(t=>shoot(t.clientX,t.clientY));},{passive:false});
+canvas.addEventListener('click',e=>shoot(e.clientX,e.clientY));
+window.addEventListener('resize',()=>{if(running){canvas.width=W=window.innerWidth;canvas.height=H=window.innerHeight;}});
+</script>
+</body>
+</html>
